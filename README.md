@@ -1,64 +1,184 @@
 # Meet Invisibility
 
-The extension adds an **Invisibility** control to Google Meet on desktop Chrome. Only the sender installs it. When active, the sender’s tile shows the full captured room with brightness and color adjusted to the live camera.
+A local-first Chrome extension (`v1.4.1`, Manifest V3) that adds a hand-gesture **invisibility effect** and **animated video reactions** to desktop Google Meet. Only the sender needs to install it—all computer vision inference, lighting correction, animation rendering, and sound synthesis run locally in the sender's browser tab.
 
-## Install
+## Features
 
-1. In desktop Chrome, open `chrome://extensions` and turn on **Developer mode**.
-2. Select **Load unpacked** and choose `D:\GoogleMeetExtension`, the folder containing `manifest.json`. If you moved the folder, choose its current location.
-3. Open or reload your Google Meet tab. In Meet, allow the usual camera and microphone permissions. Turn off Meet backgrounds, blur, framing and other video effects.
-4. Keep the camera fixed. Open **Invisibility** in the upper-left, then select **Capture empty room**. Step fully out of frame within four seconds and wait for **Room captured**. First use may take a moment to load the local models before the countdown starts.
+- **Invisibility effect**: Capture an empty-room reference frame and fade smoothly into it with a one-handed ninja pose, a button click, or `Alt + Shift + I`.
+- **Adaptive lighting matching**: Continuously measures brightness and RGB color shifts on clear background pixels so the captured room matches changes in ambient lighting while hiding local shadows and moved objects.
+- **9 animated video reactions**: Trigger glass-bubble badges, hearts, balloons, confetti, rain, fireworks, and a laser show via hand gestures or manual buttons.
+- **Person-aware compositing**: Separates you from the background using MediaPipe selfie segmentation so fireworks and laser beams render behind you (with a rim-light glow on lasers).
+- **Procedural audio cues**: Synthesizes a short whoosh when vanishing and a pop when reappearing—played locally by default and routed through your unmuted Meet microphone to other participants.
+- **Zero extra permissions**: Declares no `permissions` or `host_permissions` in `manifest.json`; operates exclusively on `https://meet.google.com/*` with bundled MediaPipe models and WebAssembly runtime.
 
-After updating an existing installation, use **Reload** on the **Meet Invisibility** card in `chrome://extensions`, then reload Meet and capture the room again.
+---
 
-## Use the effect
+## Requirements
 
-- Use one hand near your chin. Hold your index and middle fingers upright and together. Curl your ring finger and little finger, and keep your wrist and fingertips visible. Either hand works.
-- Hold for about half a second. The detector tolerates a brief tracking dropout and curled fingers tucked across your palm. Lower your hand briefly to rearm. Repeat the same pose to come back. The model continues to see the original camera while you are hidden.
-- **Go invisible** and **Restore camera** work without a pose. Press **Alt + Shift + I** with the Meet tab focused for a quick restore. Turn off **Ninja pose detection** to use the buttons only.
-- When you go invisible, the outgoing video fades from the live camera to the room capture over about a third of a second. Restore switches straight back to the camera.
-- While invisible, your entire outgoing frame comes from the captured room. The extension measures brightness and color in the parts of the live camera view clear of your body and adjusts the captured room gradually. If too little of the room is visible, it keeps the last usable match. The stored room and objects stay still during invisibility.
-- Capture again if you move the camera, change the room layout, or make a large lighting change. The room capture is held in memory in the Meet tab and is cleared when you reload it.
-- A short whoosh plays when you vanish and a pop plays when you reappear. Both play on your device by default. Turn off **Play sounds on this device** to silence your own playback. Other participants hear the cues when the extension detects an active, unmuted Meet microphone. If Meet’s UI language or button text differs from supported English labels, the cues can still play locally. Meet or the receiving device may suppress short sounds through noise processing.
+- Desktop **Google Chrome 120+** (`minimum_chrome_version: "120"`)
+- **Google Meet** (`https://meet.google.com/*`)
+- Camera (and optionally microphone) permission granted to Meet
 
-## Video reactions
+---
 
-Hold a gesture for roughly half to three-quarters of a second. When a gesture needs two hands, show both at the same time. Lower your hands before repeating. Reactions work as soon as the local models load, including before room capture. Open **Video reactions** for manual controls or turn off **Reaction gestures** to use the buttons alone.
+## Installation
 
-| Gesture | Reaction |
+1. Open `chrome://extensions` in desktop Chrome and enable **Developer mode**.
+2. Click **Load unpacked** and select this repository folder (the directory containing `manifest.json`).
+3. Open or reload your Google Meet tab and allow camera/microphone permissions.
+4. Turn off Meet's built-in backgrounds, blur, framing, and other video effects so the extension sees an unmodified camera feed.
+
+> **After updating**: Click **Reload** on the **Meet Invisibility** card in `chrome://extensions`, reload your Meet tab, and recapture the empty room.
+
+---
+
+## Usage
+
+### Invisibility Effect
+
+1. Keep your camera fixed. Click **Invisibility** in the top-left corner of Google Meet.
+2. Click **Capture empty room**. First use may briefly load the bundled vision models before starting the **4-second countdown**.
+3. Step fully out of frame before the countdown finishes and wait for **Room captured. Ready to go invisible.**
+   - Capture is rejected if a person is still detected (`≥ 0.8%` of mask pixels above `0.65` foreground confidence).
+   - The reference frame lives in tab memory only and clears when you reload the tab or switch camera geometry.
+
+**Triggering hide & restore:**
+
+- **Ninja pose**: Hold one hand (either side) near your chin with your **index and middle fingers upright and together**, and your **ring and little fingers curled**. Keep your wrist and fingertips visible for about **0.5 s**. Lower your hand for **~0.3 s** to rearm before toggling again.
+- **Panel buttons**: Use **Go invisible** and **Restore camera** anytime. Disable **Ninja pose detection** to rely strictly on buttons.
+- **Emergency restore shortcut**: Press **`Alt + Shift + I`** with the Meet tab focused to immediately restore the live camera (with the pop cue).
+
+**Behavior while hidden:**
+
+- Video smoothly fades (smoothstep) from the live camera to the captured room over **360 ms**. Restoring cuts straight back to the live camera.
+- The room plate stays static while overall RGB gain and offset adjust gradually to match the live background (sampled roughly every **145 ms**). If too little background is visible, the last usable match is kept.
+- Hand tracking continues reading the **original raw camera feed**, so you can gesture to reappear while invisible.
+- Recapture if the camera moves, the room layout changes, or there is a major directional lighting change.
+
+### Sound Cues
+
+Audio cues are synthesized on the fly with Web Audio filtered noise—no audio files are bundled:
+
+- **Hide ("whoosh")**: 0.34 s bandpass-filtered noise sweep (`2300 Hz → 280 Hz`).
+- **Restore ("pop")**: 0.16 s lowpass-filtered noise sweep (`1200 Hz → 200 Hz`).
+
+By default, cues play on your device (**Play sounds on this device**) and are mixed into your outgoing Meet microphone track only when Meet's microphone appears active and unmuted on a connected `RTCPeerConnection`. A 30 ms guard disconnects the cue immediately if you mute mid-sound.
+
+> Chrome may require a click or keypress in the Meet tab before Web Audio transitions to `running`.
+
+### Video Reactions
+
+Reactions work as soon as the local vision models finish loading—even before capturing an empty room. Open **Video reactions** inside the panel to trigger them manually, or uncheck **Reaction gestures** to disable gesture detection.
+
+Hold single-hand gestures for **~0.74 s** and two-hand gestures for **~0.54 s**, then lower your hands (~0.3 s) before repeating.
+
+| Gesture | Button | Animation | Duration | Layer |
+| --- | --- | --- | --- | --- |
+| One upright open palm *(or two)* | Raise hand | Frosted blue-gray glass badge with hand icon | 2.0 s | Front |
+| Heart shape with both hands | Hearts | 13 gradient hearts drifting upward | 3.4 s | Front |
+| One thumb up | Thumbs-up | Frosted blue-gray glass badge with thumb icon | 2.0 s | Front |
+| Two thumbs up | Fireworks | 5 radial bursts with trailing sparks over a dark tint | 4.2 s | Behind you* |
+| One thumb down | Thumbs-down | Frosted blue-gray glass badge with inverted thumb icon | 2.0 s | Front |
+| Two thumbs down | Rain | Atmospheric haze, 12 drifting clouds, and falling rain | 4.0 s | Front |
+| One wide peace sign | Balloons | 11 translucent balloons rising with strings | 3.8 s | Front |
+| Two wide peace signs | Confetti | 110 spinning multi-color ellipses and rectangles | 3.6 s | Front |
+| Two rock-on signs *(index & pinky up)* | Laser show | 10 sweeping screen-blended beams + green rim light | 3.6 s | Behind you* |
+
+\* When invisibility is active, `Fireworks` and `Laser show` render directly over the captured room without compositing the live person.
+
+**Gesture tips:**
+
+- Keep index and middle fingers **together** for the ninja pose, and spread them into a clear **V** for peace signs.
+- The **Raise hand** badge only draws on your video tile; use Meet's native **Raise hand** button to join the meeting queue.
+
+---
+
+## How It Works
+
+The extension splits media interception and UI/vision processing across Chrome's two content-script worlds, communicating strictly via a hidden DOM bridge element and `CustomEvent`s (no `postMessage` or external messaging):
+
+```text
+Meet page (MAIN world: media.js, document_start)
+  ├── Wraps getUserMedia(), MediaStream.clone(), RTCPeerConnection.{addTrack, addTransceiver}
+  ├── Video: raw <video> → 2D <canvas> (≤ 1280×720, ≤ 30 fps) → canvas.captureStream()
+  ├── Audio: raw mic + Web Audio cue gain node → mono MediaStreamDestination
+  └── Hidden bridge <div> (data-* state attributes + CustomEvents)
+            ▲
+            │  CustomEvents & data-* attributes
+            ▼
+Extension (Isolated world: panel.js, document_idle)
+  ├── Open Shadow DOM control panel (top-left)
+  ├── Watchdog (200 ms): tracks active camera & auto-restores if frame loop stalls (> 1.5 s)
+  ├── effect.mjs    — MediaPipe loader, ninja pose & hold detector, room capture, foreground mask
+  ├── lighting.mjs  — Outlier-resistant RGB gain/offset estimation & 256-entry LUT correction
+  └── reactions.mjs — Gesture classifier, hold debouncer, and 9 Canvas 2D animations
+```
+
+Key implementation details:
+
+- **CSP-safe MediaPipe loading** ([`effect.mjs`](effect.mjs)): Temporarily assigns `self.ModuleFactory` using the bundled `vendor/vision_wasm_internal.mjs` default export so `ImageSegmenter` and `HandLandmarker` run on CPU inside the isolated world without injecting a page-world `<script>`.
+- **Multi-view hand search** ([`effect.mjs`](effect.mjs)): When the full camera frame misses a hand or ninja pose, `PoseDetector` cycles through a `66% × 88%` center crop and a brightened (`1.25×`) center crop on subsequent samples (~95 ms interval).
+- **Outlier-resistant lighting match** ([`lighting.mjs`](lighting.mjs)): Samples downscaled (`≤ 96 px` wide) live and reference frames, excludes foreground pixels plus a 2.5% margin around them, drops residual outliers (moved objects, localized shadows), fits per-channel affine gain (`[0.6, 1.65]`) and offset (`[-85, 85]`), and smooths transitions exponentially via cached 256-entry lookup tables.
+- **Fail-safe camera restoration** ([`panel.js`](panel.js), [`media.js`](media.js)): Automatically restores the raw camera feed on errors, geometry changes, track mute events, camera switches, or if no processed frame is pushed for `1500 ms`.
+
+---
+
+## Project Structure
+
+```text
+.
+├── manifest.json       # MV3 configuration (Chrome 120+, Meet-only content scripts)
+├── media.js            # MAIN-world getUserMedia/WebRTC wrapper, canvas stream, audio cues, Alt+Shift+I
+├── panel.js            # Isolated-world Shadow DOM UI, capture countdown, frame loop, watchdog
+├── effect.mjs          # MediaPipe loader, ninja pose detector, hold timer, room & foreground layers
+├── lighting.mjs        # Background-only affine RGB lighting matcher and LUT renderer
+├── reactions.mjs       # 9 reaction gesture classifiers, hold debouncer, and Canvas 2D animations
+└── vendor/
+    ├── DEPENDENCIES.md                 # Exact upstream versions and download links
+    ├── MEDIAPIPE-LICENSE.txt           # Apache 2.0 license for bundled MediaPipe assets
+    ├── vision_bundle.mjs               # MediaPipe Tasks Vision 0.10.32 bundle
+    ├── vision_wasm_internal.mjs        # Adapted WASM loader with default export
+    ├── vision_wasm_internal.wasm       # MediaPipe Vision WASM runtime
+    ├── selfie_segmenter_landscape.tflite
+    └── hand_landmarker.task
+```
+
+---
+
+## Privacy & Security
+
+- **Local-only processing**: All models and WebAssembly binaries are bundled in `vendor/`. No external requests, uploads, telemetry, or recordings are performed by the extension.
+- **Minimal scope**: Restricted to `https://meet.google.com/*` with zero extra extension permissions.
+- **Ephemeral memory**: Captured empty-room frames live solely in JavaScript memory inside the Meet tab and are discarded on reload.
+- **Not a privacy boundary**: Treat invisibility as a visual effect, not a security guarantee. Model errors, slow hardware, background-tab throttling, or Meet pipeline changes can reveal the live camera. Use Meet's native camera toggle for true privacy, and mute your microphone when you don't want to be heard.
+
+---
+
+## Manual Verification Checklist
+
+When testing changes or verifying on a new setup, join a test call from a second device (muted, with headphones) and pin the sender's tile:
+
+1. Capture the empty room, return to frame, and trigger **Go invisible**—confirm a smooth 360 ms fade into the static room plate and listen for the whoosh while unmuted.
+2. Restore with the **ninja pose**—confirm the pop plays and keeping the hand up does not re-trigger. Lower your hand, repeat to hide, then verify **`Alt + Shift + I`** restores immediately.
+3. Mute the sender in Meet and repeat hide/restore—confirm cues play locally (when enabled) while remaining silent on the second device. Unmute and verify normal speech still transmits cleanly.
+4. Toggle Meet's camera off and back on—confirm the live feed resumes cleanly and prompts to recapture if geometry changed.
+5. Test all nine reaction buttons and gestures—confirm animations render cleanly on the receiving tile (with fireworks and lasers behind you) and clear when finished.
+
+---
+
+## Known Limits & Troubleshooting
+
+| Topic | Details |
 | --- | --- |
-| One upright open palm | Raised-hand badge on your video |
-| Heart shape with both hands | Floating hearts |
-| One thumb up | Thumbs-up bubble |
-| Two thumbs up | Fireworks behind you |
-| One thumb down | Thumbs-down bubble |
-| Two thumbs down | Clouds and rain |
-| One wide peace sign | Rising balloons |
-| Two wide peace signs | Falling confetti |
-| Two rock-on signs, index and little fingers raised | Laser beams |
+| **Resolution & FPS** | Outgoing video is capped at `1280 × 720` and `30 fps`. |
+| **Lighting & motion** | Global exposure and color shifts are matched, but moving objects, camera shake, new shadows, or localized lighting changes can reveal the switch. |
+| **Mic mute detection** | Detects mute state by inspecting visible Meet button `aria-label` text matching English/accented labels (`mute`/`unmute`/`turn on`/`turn off microphone`). On other UI languages, cues may only play locally. |
+| **Noise suppression** | Meet or the receiving device's noise cancellation may attenuate short synthesized whoosh/pop cues. |
+| **Performance** | Runs MediaPipe segmentation and hand tracking on CPU; background tabs, slow hardware, or competing video extensions can throttle or interrupt processing (triggering auto-restore). |
+| **Compatibility** | Built on standard WebRTC/`getUserMedia`/Canvas APIs for desktop Chrome. Meet UI/pipeline updates or managed browser policies can affect behavior. |
 
-Keep the fingers together for the ninja pose and spread them into a V for the peace sign. The raised-hand badge is part of your video. Use Meet’s **Raise hand** control for the meeting’s native queue.
+---
 
-The raised-hand and thumb badges float for two seconds in round blue-gray glass bubbles with white symbols and two smaller bubbles trailing down to the right. Hearts and translucent balloons drift upward, confetti falls in layers, and the camera separates you from the fireworks and laser beams behind you.
+## Third-Party Assets & Licensing
 
-## Verify on a second device
-
-1. Join a test meeting on the extension computer. Use a second device with headphones and its microphone muted to avoid feedback. Join that device as a normal participant.
-2. On the extension computer, capture the empty room and return to your seat. On the second device, pin the sender’s tile.
-3. Select **Go invisible**. Look for a short, smooth fade into the full-frame room capture. Once the fade completes, movement in the live room stays out of the outgoing tile. With the sender’s mic unmuted, listen for the whoosh.
-4. Hold the one-handed pose to restore. Listen for the pop. Keep holding to check that it does not toggle again. Lower your hand, then repeat the pose to disappear. Press **Alt + Shift + I** to restore.
-5. Mute the sender in Meet. Repeat hide and restore. With local sounds on, the sender hears the cues on their device while the second device stays silent. Unmute, speak, and check that normal microphone audio is still audible.
-6. Turn the camera off and back on. Confirm that the live camera resumes visibly and recapture the room if prompted.
-7. Try the reaction buttons and gestures. On the second device, confirm the animations appear in the sender’s tile and clear when they finish.
-
-The test suite checks all nine gesture mappings with hand-landmark fixtures. Headless Chrome checks all nine animations on the outgoing canvas, plus decoded reaction video on a receiving WebRTC peer. The second-device steps above verify physical gestures and Google Meet’s live behavior on your setup.
-
-## Limits
-
-The effect works best with a fixed camera and mostly even lighting. It can match overall exposure and color, while new shadows, moving objects, camera movement, and light changes confined to one area can still give away the switch. Lighting is sampled several times per second while hidden. The regular feed is capped at 1280 × 720 and 30 frames per second.
-
-Treat invisibility as an effect. A model error, camera or tab interruption, or Meet pipeline change can reveal the live feed. Turn off the Meet camera for privacy. Background tabs and slow hardware can interrupt frame processing. The microphone still carries your voice when unmuted. Chrome may require a click in the tab to start Web Audio.
-
-The integration uses standard browser capture and WebRTC APIs on the Meet page. Meet updates, managed Chrome policies, and other camera extensions can affect compatibility. This package is for desktop Google Meet in Chrome.
-
-The package contains the models and WebAssembly runtime. Inference and room capture take place in the sender’s tab. The extension makes no external model requests, uploads, or recordings. Meet sends the resulting tracks as part of the call.
+Bundled vision runtime and models are provided under the Apache License 2.0 by MediaPipe / Google. See [`vendor/DEPENDENCIES.md`](vendor/DEPENDENCIES.md) for exact versions and sources, and [`vendor/MEDIAPIPE-LICENSE.txt`](vendor/MEDIAPIPE-LICENSE.txt) for the full license text.
