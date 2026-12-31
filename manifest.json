@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "Meet Invisibility",
+  "description": "Use hand gestures to vanish or send animated video reactions in Google Meet.",
+  "version": "1.4.1",
+  "minimum_chrome_version": "120",
+  "content_scripts": [
+    {
+      "matches": ["https://meet.google.com/*"],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "js": ["media.js"]
+    },
+    {
+      "matches": ["https://meet.google.com/*"],
+      "run_at": "document_idle",
+      "js": ["panel.js"]
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["effect.mjs", "lighting.mjs", "reactions.mjs", "vendor/*"],
+      "matches": ["https://meet.google.com/*"]
+    }
+  ]
+}
